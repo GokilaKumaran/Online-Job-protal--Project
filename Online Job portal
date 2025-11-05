@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Online Job Portal with Apply Form & Resume Upload</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    max-width: 800px;
+    margin: auto;
+    padding: 10px;
+  }
+  header {
+    border-bottom: 2px solid #333;
+    margin-bottom: 20px;
+  }
+  nav a {
+    margin-right: 15px;
+    text-decoration: none;
+    color: #007bff;
+    cursor: pointer;
+  }
+  nav a:hover {
+    text-decoration: underline;
+  }
+  h1, h2 {
+    color: #333;
+  }
+  form input, form textarea, form select {
+    width: 100%;
+    padding: 7px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+  }
+  button {
+    padding: 10px 20px;
+    background-color: #007bff;
+    color: white;
+    border: none;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) {
+    background-color: #0056b3;
+  }
+  button:disabled {
+    background-color: #888;
+    cursor: not-allowed;
+  }
+  .job-card {
+    border: 1px solid #ccc;
+    padding: 15px;
+    margin-bottom: 15px;
+    border-radius: 5px;
+    position: relative;
+  }
+  .hidden {
+    display: none;
+  }
+  nav {
+    margin-bottom: 15px;
+  }
+  .apply-form-container {
+    margin-top: 15px;
+    border-top: 1px solid #ddd;
+    padding-top: 10px;
+  }
+  .apply-form-container label {
+    font-weight: bold;
+  }
+  .apply-form-container button {
+    margin-top: 10px;
+  }
+  .error {
+    color: red;
+    font-size: 0.9em;
+    margin-bottom: 10px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Online Job Portal</h1>
+  <nav id="nav-links"></nav>
+</header>
+
+<main>
+  <!-- Home Page -->
+  <section id="page-home">
+    <h2>Available Jobs</h2>
+    <div id="job-list"></div>
+  </section>
+
+  <!-- Login Page -->
+  <section id="page-login" class="hidden">
+    <h2>Login</h2>
+    <form id="login-form">
+      <label for="username">Username:</label><br />
+      <input type="text" id="username" required /><br /><br />
+
+      <label for="role">Role:</label><br />
+      <select id="role" required>
+        <option value="jobseeker">Job Seeker</option>
+        <option value="employer">Employer</option>
+        <option value="student">Student</option>
+        <option value="fresher">Fresher</option>
+      </select><br /><br />
+
+      <button type="submit">Login</button>
+    </form>
+  </section>
+</main>
+
+<script>
+// In-memory data store simulating backend
+const JobPortalData = {
+  jobs: [
+    {
+      id: 1,
+      title: "Frontend Developer",
+      description: "Experience with HTML, CSS, JavaScript",
+      location: "New York",
+      employer: "TechCorp"
+    },
+    {
+      id: 2,
+      title: "Backend Developer",
+      description: "Java and Spring Boot experience required",
+      location: "Remote",
+      employer: "Innovate Inc."
+    }
+  ],
+  applications: {} // { username: [{ jobId, name, email, academicDetails?, experienceDetails?, resumeFileName }] }
+};
+
+// Cached DOM elements
+const navLinks = document.getElementById('nav-links');
+const pages = {
+  home: document.getElementById('page-home'),
+  login: document.getElementById('page-login'),
+};
+
+function showPage(pageName) {
+  Object.values(pages).forEach(p => p.classList.add('hidden'));
+  pages[pageName].classList.remove('hidden');
+
+  if (pageName === 'home') renderJobsHome();
+
+  updateNav();
+}
+
+function updateNav() {
+  const username = getUsername();
+  const role = getRole();
+  navLinks.innerHTML = '';
+
+  function createLink(text, page) {
+    const a = document.createElement('a');
+    a.textContent = text;
+    a.href = '#';
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      showPage(page);
+    });
+    return a;
+  }
+
+  navLinks.appendChild(createLink('Home', 'home'));
+
+  if (!username) {
+    navLinks.appendChild(document.createTextNode(' | '));
+    navLinks.appendChild(createLink('Login', 'login'));
+  } else {
+    navLinks.appendChild(document.createTextNode(` | Logged in as ${username} (${role}) | `));
+    const logoutLink = document.createElement('a');
+    logoutLink.href = '#';
+    logoutLink.textContent = 'Logout';
+    logoutLink.addEventListener('click', e => {
+      e.preventDefault();
+      logout();
+    });
+    navLinks.appendChild(logoutLink);
+  }
+}
+
+function getUsername() {
+  return sessionStorage.getItem('username');
+}
+function getRole() {
+  return sessionStorage.getItem('role');
+}
+function isLoggedIn() {
+  return !!getUsername();
+}
+function logout() {
+  sessionStorage.clear();
+  alert('Logged out!');
+  showPage('home');
+}
+
+const jobList = document.getElementById('job-list');
+let activeApplyFormJobId = null;
+
+function renderJobsHome() {
+  jobList.innerHTML = '';
+
+  if (JobPortalData.jobs.length === 0) {
+    jobList.innerHTML = '<p>No jobs available currently.</p>';
+    return;
+  }
+
+  const username = getUsername();
+
+  JobPortalData.jobs.forEach(job => {
+    const div = document.createElement('div');
+    div.className = 'job-card';
+
+    const userApplications = JobPortalData.applications[username] || [];
+    const isApplied = userApplications.some(app => app.jobId === job.id);
+
+    let applyButtonHTML = '';
+    if (isLoggedIn()) {
+      applyButtonHTML = `<button ${isApplied ? 'disabled' : ''}>${isApplied ? 'Applied' : 'Apply'}</button>`;
+    }
+
+    div.innerHTML = `
+      <h3>${job.title}</h3>
+      <p><strong>Company:</strong> ${job.employer}</p>
+      <p><strong>Description:</strong> ${job.description}</p>
+      <p><strong>Location:</strong> ${job.location}</p>
+      ${applyButtonHTML}
+      <div class="apply-form-container hidden"></div>
+    `;
+
+    if (applyButtonHTML) {
+      const btn = div.querySelector('button');
+      const applyFormContainer = div.querySelector('.apply-form-container');
+
+      btn.addEventListener('click', () => {
+        if (isApplied) return; // already applied, button disabled
+
+        if (activeApplyFormJobId !== null && activeApplyFormJobId !== job.id) {
+          closeApplyForm();
+        }
+
+        if (activeApplyFormJobId === job.id) {
+          closeApplyForm();
+        } else {
+          openApplyForm(job, applyFormContainer, btn);
+          activeApplyFormJobId = job.id;
+        }
+      });
+    }
+
+    jobList.appendChild(div);
+  });
+}
+
+function openApplyForm(job, container, applyButton) {
+  container.classList.remove('hidden');
+
+  const role = getRole();
+
+  // Build form HTML dynamically based on role
+  // Everyone fills Name, Email, Upload Resume
+  // Fresher and Student also fill Academic details with validation
+  // Jobseeker and Employer fill experience details
+
+  let extraFieldsHTML = '';
+
+  if (role === 'fresher' || role === 'student') {
+    extraFieldsHTML = `
+      <label for="ssc-percentage-${job.id}">SSC Percentage (%):</label><br />
+      <input type="number" id="ssc-percentage-${job.id}" min="0" max="100" required /><br />
+
+      <label for="hsc-percentage-${job.id}">HSC Percentage (%):</label><br />
+      <input type="number" id="hsc-percentage-${job.id}" min="0" max="100" required /><br />
+
+      <label for="graduation-percentage-${job.id}">Graduation Percentage (%):</label><br />
+      <input type="number" id="graduation-percentage-${job.id}" min="0" max="100" required /><br />
+      <div id="academic-error" class="error"></div>
+    `;
+  } else if (role === 'jobseeker' || role === 'employer') {
+    extraFieldsHTML = `
+      <label for="total-experience-${job.id}">Total Experience (years):</label><br />
+      <input type="number" id="total-experience-${job.id}" min="0" step="0.1" required /><br />
+
+      <label for="last-company-${job.id}">Last Company Worked At:</label><br />
+      <input type="text" id="last-company-${job.id}" required /><br />
+      <div id="experience-error" class="error"></div>
+    `;
+  }
+
+  container.innerHTML = `
+    <form class="apply-form" enctype="multipart/form-data">
+      <label for="applicant-name-${job.id}">Full Name:</label><br />
+      <input type="text" id="applicant-name-${job.id}" required /><br />
+
+      <label for="applicant-email-${job.id}">Email:</label><br />
+      <input type="email" id="applicant-email-${job.id}" required /><br />
+
+      ${extraFieldsHTML}
+
+      <label for="applicant-resume-${job.id}">Upload Resume (PDF only):</label><br />
+      <input type="file" id="applicant-resume-${job.id}" accept="application/pdf" required /><br />
+
+      <button type="submit">Submit Application</button>
+      <button type="button" id="cancel-btn-${job.id}" style="background:#888; margin-left:10px;">Cancel</button>
+    </form>
+  `;
+
+  const form = container.querySelector('.apply-form');
+  const cancelBtn = document.getElementById(`cancel-btn-${job.id}`);
+  const academicErrorDiv = container.querySelector('#academic-error');
+  const experienceErrorDiv = container.querySelector('#experience-error');
+
+  if (academicErrorDiv) academicErrorDiv.textContent = '';
+  if (experienceErrorDiv) experienceErrorDiv.textContent = '';
+
+  cancelBtn.addEventListener('click', () => {
+    closeApplyForm();
+  });
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+
+    if (academicErrorDiv) academicErrorDiv.textContent = '';
+    if (experienceErrorDiv) experienceErrorDiv.textContent = '';
+
+    const name = form.querySelector(`#applicant-name-${job.id}`).value.trim();
+    const email = form.querySelector(`#applicant-email-${job.id}`).value.trim();
+    const resumeInput = form.querySelector(`#applicant-resume-${job.id}`);
+    const resumeFile = resumeInput.files[0];
+
+    if (!name || !email || !resumeFile) {
+      alert('Please fill all required fields and upload your resume.');
+      return;
+    }
+
+    // Validate resume file type
+    if (resumeFile.type !== "application/pdf") {
+      alert('Resume must be a PDF file.');
+      return;
+    }
+
+    let academicDetails = null;
+    let experienceDetails = null;
+
+    if (role === 'fresher' || role === 'student') {
+      const ssc = parseFloat(form.querySelector(`#ssc-percentage-${job.id}`).value);
+      const hsc = parseFloat(form.querySelector(`#hsc-percentage-${job.id}`).value);
+      const graduation = parseFloat(form.querySelector(`#graduation-percentage-${job.id}`).value);
+
+      if ([ssc, hsc, graduation].some(v => isNaN(v) || v < 0 || v > 100)) {
+        academicErrorDiv.textContent = 'Please enter valid percentages between 0 and 100.';
+        return;
+      }
+
+      if (role === 'fresher' && ssc < 60 && hsc < 60 && graduation < 60) {
+        academicErrorDiv.textContent = 'At least one academic percentage must be 60% or above to apply.';
+        return;
+      }
+
+      academicDetails = { ssc, hsc, graduation };
+    } else if (role === 'jobseeker' || role === 'employer') {
+      const totalExperienceStr = form.querySelector(`#total-experience-${job.id}`).value.trim();
+      const lastCompany = form.querySelector(`#last-company-${job.id}`).value.trim();
+
+      const totalExperience = parseFloat(totalExperienceStr);
+
+      if (isNaN(totalExperience) || totalExperience < 0) {
+        experienceErrorDiv.textContent = 'Please enter a valid non-negative number for total experience.';
+        return;
+      }
+
+      if (!lastCompany) {
+        experienceErrorDiv.textContent = 'Please enter the last company you worked at.';
+        return;
+      }
+
+      experienceDetails = { totalExperience, lastCompany };
+    }
+
+    const username = getUsername();
+
+    if (!JobPortalData.applications[username]) {
+      JobPortalData.applications[username] = [];
+    }
+
+    // Save application info including academicDetails or experienceDetails and resume file name (simulated)
+    JobPortalData.applications[username].push({
+      jobId: job.id,
+      name,
+      email,
+      academicDetails,
+      experienceDetails,
+      resumeFileName: resumeFile.name
+    });
+
+    alert(`Application for "${job.title}" submitted successfully!`);
+
+    closeApplyForm();
+    renderJobsHome();
+  });
+
+  applyButton.disabled = true;
+}
+
+function closeApplyForm() {
+  if (activeApplyFormJobId === null) return;
+  const jobCards = document.querySelectorAll('.job-card');
+  jobCards.forEach(card => {
+    const formContainer = card.querySelector('.apply-form-container');
+    if (formContainer) {
+      formContainer.classList.add('hidden');
+      formContainer.innerHTML = '';
+    }
+    const btn = card.querySelector('button');
+    if (btn && btn.textContent === 'Apply') btn.disabled = false;
+  });
+  activeApplyFormJobId = null;
+}
+
+// ========== LOGIN PAGE ==========
+
+const loginForm = document.getElementById('login-form');
+loginForm.addEventListener('submit', e => {
+  e.preventDefault();
+  const username = document.getElementById('username').value.trim();
+  const role = document.getElementById('role').value;
+
+  if (!username) {
+    alert('Please enter a username');
+    return;
+  }
+
+  sessionStorage.setItem('username', username);
+  sessionStorage.setItem('role', role);
+
+  alert(`Logged in as ${username} (${role})`);
+  showPage('home');
+  updateNav();
+
+  loginForm.reset();
+});
+
+// Initialize app to Home page and update navigation
+showPage('home');
+updateNav();
+</script>
+
+</body>
+</html>
